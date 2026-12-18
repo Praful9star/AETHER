@@ -1,6 +1,14 @@
 import { v4 as uuidv4 } from "uuid";
 import { whispersDb } from "@/lib/supabase";
 import { callerFrom } from "@/lib/user";
+import { ipOf, limiter, tooMany } from "@/lib/ratelimit";
+
+// This route accepts anonymous writes on purpose, so the throttle is the only
+// thing standing between a script and an unbounded number of rows. Twenty a
+// minute is far above what a person can produce — a thought takes longer than
+// three seconds to have — and far below what makes filling the database worth
+// anybody's time.
+const isLimited = limiter({ max: 20, windowMs: 60_000 });
 
 // Same 34-form taxonomy as app/api/whisper/route.ts. Duplicated rather than
 // imported (matching that file's own convention) since this route needs it
@@ -18,6 +26,8 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
 const DEFAULT_PALETTE = ["#050318", "#2d1b69", "#b892ff"];
 
 export async function POST(req: Request) {
+  if (isLimited(ipOf(req))) return tooMany();
+
   const db = whispersDb();
   if (!db) {
     return Response.json({ ok: false, reason: "no-supabase" });

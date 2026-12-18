@@ -1,5 +1,6 @@
 import { whispersDb } from "@/lib/supabase";
 import { callerFrom } from "@/lib/user";
+import { ipOf, limiter, tooMany } from "@/lib/ratelimit";
 
 // Deleting one thought, everywhere.
 //
@@ -23,7 +24,13 @@ import { callerFrom } from "@/lib/user";
 
 export const dynamic = "force-dynamic";
 
+// Clearing several stars in a row is a real thing people do, so this sits
+// well above a deliberate tidy-up and well below a script.
+const isLimited = limiter({ max: 40, windowMs: 60_000 });
+
 export async function DELETE(req: Request) {
+  if (isLimited(ipOf(req))) return tooMany();
+
   const db = whispersDb();
   if (!db) return Response.json({ ok: false, reason: "no-supabase" }, { status: 503 });
   if (!db.privileged) {

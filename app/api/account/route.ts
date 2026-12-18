@@ -1,5 +1,6 @@
 import { whispersDb } from "@/lib/supabase";
 import { callerFrom } from "@/lib/user";
+import { ipOf, limiter, tooMany } from "@/lib/ratelimit";
 
 // Deleting an account, properly.
 //
@@ -16,7 +17,13 @@ import { callerFrom } from "@/lib/user";
 
 export const dynamic = "force-dynamic";
 
+// There is no honest reason to delete an account repeatedly. A low ceiling
+// costs a real person nothing and makes this a pointless thing to hammer.
+const isLimited = limiter({ max: 5, windowMs: 60_000 });
+
 export async function DELETE(req: Request) {
+  if (isLimited(ipOf(req))) return tooMany();
+
   const db = whispersDb();
   if (!db) {
     return Response.json({ ok: false, reason: "no-supabase" }, { status: 503 });
